@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>GitHub Security Scanner</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+
+<body>
+
+    <div class="background"></div>
+
+
+    <main class="container">
+
+
+        <!-- Header -->
+
+        <section class="hero">
+
+            <div class="logo">
+                🛡️
+            </div>
+
+            <h1>
+                GitHub Security Scanner
+            </h1>
+
+            <p>
+                Scan public GitHub repositories for
+                vulnerabilities and exposed secrets.
+            </p>
+
+        </section>
+
+
+
+        <!-- Scanner -->
+
+        <section class="scanner-card">
+
+            <div class="input-group">
+
+                <input
+                    type="text"
+                    id="repoUrl"
+                    placeholder="https://github.com/username/repository"
+                >
+
+                <button id="scanButton">
+                    🔍 Scan Repository
+                </button>
+
+            </div>
+
+
+            <div class="supported">
+
+                <span>✓ Trivy</span>
+                <span>✓ Vulnerability Scan</span>
+                <span>✓ Secret Detection</span>
+
+            </div>
+
+        </section>
+
+
+
+        <!-- Results -->
+
+        <section id="result">
+
+        </section>
+
+
+
+        <!-- Footer -->
+
+        <footer>
+
+            <p>
+                Powered by
+                <strong>Trivy</strong>
+                • GitHub Security Scanner
+            </p>
+
+        </footer>
+
+
+    </main>
+
+
+    <script src="script.js"></script>
+
+</body>
+
+</html>

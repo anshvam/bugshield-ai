@@ -1,0 +1,12 @@
+﻿{
+  "name": "bugshield-ai",
+  "version": "1.0.0",
+  "description": "GitHub Security Scanner powered by Trivy",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}
