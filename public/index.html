@@ -49,25 +49,30 @@
 
                 <div class="nav-group">
                     <span class="nav-group-label">Security Scanners</span>
-                    <button type="button" class="nav-item" data-view="repo-scanner">
+                    <button type="button" class="nav-item" data-view="repo-scanner" data-requires-auth="true">
                         <span class="nav-icon" data-icon="gitBranch"></span>
                         <span>Repository Scanner</span>
+                        <span class="nav-lock-badge" data-auth-lock hidden data-icon="lock"></span>
                     </button>
-                    <button type="button" class="nav-item" data-view="docker-scanner">
+                    <button type="button" class="nav-item" data-view="docker-scanner" data-requires-auth="true">
                         <span class="nav-icon" data-icon="container"></span>
                         <span>Docker Scanner</span>
+                        <span class="nav-lock-badge" data-auth-lock hidden data-icon="lock"></span>
                     </button>
-                    <button type="button" class="nav-item" data-view="website-security">
+                    <button type="button" class="nav-item" data-view="website-security" data-requires-auth="true">
                         <span class="nav-icon" data-icon="globe"></span>
                         <span>Website Security</span>
+                        <span class="nav-lock-badge" data-auth-lock hidden data-icon="lock"></span>
                     </button>
-                    <button type="button" class="nav-item" data-view="dependency-analyzer">
+                    <button type="button" class="nav-item" data-view="dependency-analyzer" data-requires-auth="true">
                         <span class="nav-icon" data-icon="packages"></span>
                         <span>Dependency Analyzer</span>
+                        <span class="nav-lock-badge" data-auth-lock hidden data-icon="lock"></span>
                     </button>
-                    <button type="button" class="nav-item" data-view="secret-finder">
+                    <button type="button" class="nav-item" data-view="secret-finder" data-requires-auth="true">
                         <span class="nav-icon" data-icon="keyRound"></span>
                         <span>Secret Finder</span>
+                        <span class="nav-lock-badge" data-auth-lock hidden data-icon="lock"></span>
                     </button>
                 </div>
 
@@ -116,6 +121,11 @@
                         <span class="engine-name">Gemini AI</span>
                         <span class="engine-state" id="sidebarAiText">Checking...</span>
                     </div>
+                    <div class="engine-row">
+                        <span class="status-dot dot-muted" id="sidebarDbDot"></span>
+                        <span class="engine-name">MongoDB</span>
+                        <span class="engine-state" id="sidebarDbText">Checking...</span>
+                    </div>
                 </div>
             </div>
         </aside>
@@ -144,6 +154,8 @@
                 </div>
 
                 <div class="topbar-actions">
+                    <span id="topbarQuotaPill" class="topbar-quota-pill" hidden>15 / 15 scans left</span>
+
                     <button type="button" id="aiDrawerToggleBtn" class="btn btn-ai-pill">
                         <span class="btn-icon" data-icon="sparkles"></span>
                         <span class="hide-sm">AI Assistant</span>
@@ -164,19 +176,27 @@
                         </div>
                     </div>
 
-                    <div class="popover-anchor">
+                    <a href="/auth/google" id="topbarSignInBtn" class="btn btn-primary btn-sm google-signin-btn">
+                        <svg class="google-btn-icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="#03151b" d="M21.35 11.1h-9.17v2.98h5.34c-.23 1.48-1.69 4.35-5.34 4.35-3.22 0-5.84-2.66-5.84-5.93s2.62-5.93 5.84-5.93c1.83 0 3.06.78 3.76 1.45l2.56-2.46C16.86 4.03 14.74 3.1 12.18 3.1 7.09 3.1 3 7.19 3 12.28s4.09 9.18 9.18 9.18c5.3 0 8.82-3.72 8.82-8.97 0-.6-.06-1.06-.15-1.39z"/>
+                        </svg>
+                        <span>Sign in with Google</span>
+                    </a>
+
+                    <div class="popover-anchor" id="profileMenuAnchor" hidden>
                         <button type="button" id="profileMenuBtn" class="profile-trigger" aria-expanded="false">
-                            <span class="avatar-circle">S</span>
+                            <span class="avatar-circle" id="profileAvatar">U</span>
                             <span class="profile-meta hide-sm">
-                                <strong>Shivam</strong>
-                                <small>Security Lead</small>
+                                <strong id="profileDisplayName">Account</strong>
+                                <small id="profileSubline">15/15 free scans</small>
                             </span>
                             <span class="hide-sm" data-icon="chevronDown"></span>
                         </button>
                         <div id="profileDropdown" class="popover-panel profile-popover" hidden>
                             <div class="profile-popover-head">
-                                <strong>Shivam</strong>
-                                <span class="muted-subtext">DevSecOps Workspace</span>
+                                <strong id="dropdownUserName">Account</strong>
+                                <span id="dropdownUserEmail" class="muted-subtext">Signed in with Google</span>
+                                <span id="dropdownQuotaText" class="dropdown-quota-text">15 / 15 free scans left</span>
                             </div>
                             <button type="button" class="dropdown-item" data-jump="settings">
                                 <span data-icon="settings"></span> Integrations &amp; Settings
@@ -186,6 +206,10 @@
                             </button>
                             <button type="button" class="dropdown-item" data-jump="reports">
                                 <span data-icon="fileText"></span> Security Reports
+                            </button>
+                            <div class="dropdown-divider"></div>
+                            <button type="button" class="dropdown-item dropdown-item-danger" id="logoutBtn">
+                                <span data-icon="logOut"></span> Sign Out
                             </button>
                         </div>
                     </div>
@@ -199,6 +223,39 @@
                 <span>BugShield AI • DevSecOps Security Platform</span>
                 <span>Powered by Trivy • Built for Render &amp; Docker</span>
             </footer>
+        </div>
+    </div>
+
+    <!-- Sign-In Required Modal -->
+    <div id="authModalBackdrop" class="modal-backdrop" hidden></div>
+    <div id="authModal" class="auth-modal glass-card" role="dialog" aria-modal="true" aria-labelledby="authModalTitle" hidden>
+        <div class="auth-modal-head">
+            <div class="auth-modal-icon" data-icon="shieldCheck"></div>
+            <button type="button" id="authModalCloseBtn" class="icon-btn" aria-label="Close sign in dialog">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+        </div>
+        <h2 id="authModalTitle">Sign in with Google to Scan</h2>
+        <p id="authModalMessage" class="auth-modal-desc">
+            The BugShield AI dashboard is public, while running security scanners and saving private scan history requires a Google account.
+        </p>
+        <div class="auth-modal-perks">
+            <span><span data-icon="checkCircle"></span> 15 free successful scans per Google account</span>
+            <span><span data-icon="checkCircle"></span> Shared across Repo, Docker, Website, Dependency &amp; Secret scanners</span>
+            <span><span data-icon="checkCircle"></span> Private MongoDB scan history isolated to your account</span>
+        </div>
+        <div id="authModalConfigWarn" class="notice-banner notice-warning" hidden>
+            <span data-icon="alertTriangle"></span>
+            <span>Server OAuth/Database configuration is incomplete. Check Settings for required environment variables.</span>
+        </div>
+        <div class="auth-modal-actions">
+            <a href="/auth/google" id="authModalGoogleLink" class="btn btn-primary google-signin-btn">
+                <svg class="google-btn-icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#03151b" d="M21.35 11.1h-9.17v2.98h5.34c-.23 1.48-1.69 4.35-5.34 4.35-3.22 0-5.84-2.66-5.84-5.93s2.62-5.93 5.84-5.93c1.83 0 3.06.78 3.76 1.45l2.56-2.46C16.86 4.03 14.74 3.1 12.18 3.1 7.09 3.1 3 7.19 3 12.28s4.09 9.18 9.18 9.18c5.3 0 8.82-3.72 8.82-8.97 0-.6-.06-1.06-.15-1.39z"/>
+                </svg>
+                <span>Continue with Google</span>
+            </a>
+            <button type="button" id="authModalCancelBtn" class="btn btn-secondary">Back to Dashboard</button>
         </div>
     </div>
 

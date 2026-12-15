@@ -38,6 +38,94 @@ function startSimulatedStages(container, title, stages) {
     return () => clearInterval(timer);
 }
 
+function renderScannerAuthGate(root, ctx, { view, title, desc, badge }) {
+    root.innerHTML = `
+        <div class="tool-page">
+            <div class="glass-card auth-gate-card">
+                <span class="badge-pill badge-warn">${icon("lock", "icon", 14)} ${escapeHtml(badge)} • Sign In Required</span>
+                <h2>${escapeHtml(title)}</h2>
+                <p>${escapeHtml(desc)}</p>
+                <div class="notice-banner notice-info" style="max-width: 560px; text-align: left;">
+                    ${icon("shieldCheck", "icon", 18)}
+                    <span>Sign in with Google to run security scans and save private scan history. Each Google account includes <strong>15 free successful scans</strong> shared across all scanners.</span>
+                </div>
+                <div class="welcome-actions" style="justify-content: center;">
+                    <a href="/auth/google?returnTo=${encodeURIComponent(view)}" class="btn btn-primary google-signin-btn">
+                        <svg class="google-btn-icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="#03151b" d="M21.35 11.1h-9.17v2.98h5.34c-.23 1.48-1.69 4.35-5.34 4.35-3.22 0-5.84-2.66-5.84-5.93s2.62-5.93 5.84-5.93c1.83 0 3.06.78 3.76 1.45l2.56-2.46C16.86 4.03 14.74 3.1 12.18 3.1 7.09 3.1 3 7.19 3 12.28s4.09 9.18 9.18 9.18c5.3 0 8.82-3.72 8.82-8.97 0-.6-.06-1.06-.15-1.39z"/>
+                        </svg>
+                        <span>Continue with Google</span>
+                    </a>
+                    <button type="button" class="btn btn-secondary" id="authGateBackBtn">Back to Dashboard</button>
+                </div>
+            </div>
+        </div>
+    `;
+    document.getElementById("authGateBackBtn")?.addEventListener("click", () => ctx.navigateTo("dashboard"));
+}
+
+function getQuotaInfo(ctx) {
+    return ctx.quota || { limit: 15, used: 0, remaining: 15, activeReserved: 0, exhausted: false };
+}
+
+function buildQuotaBannerHtml(ctx) {
+    const q = getQuotaInfo(ctx);
+    if (q.remaining <= 0) {
+        return `
+            <div class="notice-banner notice-error scanner-quota-banner" data-role="quotaBanner">
+                ${icon("alertTriangle", "icon", 18)}
+                <span><strong>Free Scan Quota Exhausted (0 / ${q.limit} remaining):</strong> You have used all ${q.limit} free successful scans on this Google account across all scanners.</span>
+            </div>
+        `;
+    }
+    const toneClass = q.remaining <= 3 ? "notice-warning" : "notice-info";
+    return `
+        <div class="notice-banner ${toneClass} scanner-quota-banner" data-role="quotaBanner">
+            ${icon("activity", "icon", 18)}
+            <span><strong>Free Scan Quota:</strong> ${q.remaining} of ${q.limit} successful scans remaining (${q.used} used across all scanners). Failed scans do not consume quota.</span>
+        </div>
+    `;
+}
+
+function refreshQuotaBannerAndButton(root, submitBtn, ctx) {
+    const banner = root.querySelector('[data-role="quotaBanner"]');
+    if (banner) {
+        banner.outerHTML = buildQuotaBannerHtml(ctx);
+    }
+    const q = getQuotaInfo(ctx);
+    if (submitBtn) {
+        submitBtn.disabled = q.remaining <= 0;
+    }
+}
+
+async function handleApiFailure(res, data, resultEl, ctx, fallbackMessage) {
+    if (res.status === 401) {
+        const returnView = ctx.currentView;
+        await ctx.refreshState();
+        ctx.openAuthModal({
+            title: "Sign in Required",
+            message: data.error || "Please sign in with Google to run security scans.",
+            returnTo: returnView
+        });
+        resultEl.innerHTML = `
+            <div class="notice-banner notice-warning">
+                ${icon("lock", "icon", 18)}
+                <span>${escapeHtml(data.error || "Please sign in with Google to run security scans.")}</span>
+            </div>
+        `;
+        return;
+    }
+    if (res.status === 403 && data.code === "QUOTA_EXCEEDED") {
+        await ctx.refreshState();
+    }
+    resultEl.innerHTML = `
+        <div class="notice-banner notice-error">
+            ${icon("alertTriangle", "icon", 18)}
+            <span>${escapeHtml(data.error || fallbackMessage)}</span>
+        </div>
+    `;
+}
+
 // Compute client-side Trivy summary metrics if viewing raw /scan JSON directly
 function normalizeTrivyClientPayload(data, targetFallback, durationMs, scanId) {
     const results = Array.isArray(data?.Results) ? data.Results : [];
@@ -111,6 +199,18 @@ function normalizeTrivyClientPayload(data, targetFallback, durationMs, scanId) {
 }
 
 export function renderRepoScannerView(root, ctx) {
+    if (!ctx.authenticated) {
+        renderScannerAuthGate(root, ctx, {
+            view: "repo-scanner",
+            badge: "Trivy Repository Engine",
+            title: "GitHub Repository Scanner",
+            desc: "Scan public GitHub repositories for dependency CVEs, OS package issues, and exposed secrets using Trivy."
+        });
+        return;
+    }
+
+    const quotaExhausted = getQuotaInfo(ctx).remaining <= 0;
+
     root.innerHTML = `
         <div class="tool-page">
             <div class="glass-card tool-hero-card">
@@ -120,11 +220,13 @@ export function renderRepoScannerView(root, ctx) {
                     <p>Scan public GitHub repositories for dependency CVEs, OS package issues, and exposed secrets using Trivy.</p>
                 </div>
 
+                ${buildQuotaBannerHtml(ctx)}
+
                 <form id="repoScanForm" class="form-inline-row">
                     <input type="text" id="repoUrl" class="input-control"
                         placeholder="https://github.com/username/repository"
                         value="${escapeHtml(ctx.pendingRepoUrl || "")}">
-                    <button type="submit" id="scanButton" class="btn btn-primary">
+                    <button type="submit" id="scanButton" class="btn btn-primary" ${quotaExhausted ? "disabled" : ""}>
                         ${icon("search", "icon", 16)} Scan Repository
                     </button>
                 </form>
@@ -162,11 +264,11 @@ export function renderRepoScannerView(root, ctx) {
 
         button.disabled = true;
         const stopStages = startSimulatedStages(result, "Scanning GitHub Repository...", [
-            [18, "Validating repository URL and acquiring scanner slot..."],
+            [18, "Validating repository URL and reserving scan slot..."],
             [36, "Cloning public repository via Trivy..."],
             [58, "Analyzing dependency manifests and lockfiles..."],
             [78, "Scanning for exposed secrets and credentials..."],
-            [92, "Computing security score and compiling report..."]
+            [92, "Computing security score and saving private report..."]
         ]);
 
         const startedAt = Date.now();
@@ -181,12 +283,8 @@ export function renderRepoScannerView(root, ctx) {
             stopStages();
 
             if (!response.ok) {
-                result.innerHTML = `
-                    <div class="notice-banner notice-error">
-                        ${icon("alertTriangle", "icon", 18)}
-                        <span>${escapeHtml(data.error || "Trivy scan failed.")}</span>
-                    </div>
-                `;
+                await handleApiFailure(response, data, result, ctx, "Trivy scan failed.");
+                refreshQuotaBannerAndButton(root, button, ctx);
                 return;
             }
 
@@ -198,12 +296,13 @@ export function renderRepoScannerView(root, ctx) {
 
             const normalized = normalizeTrivyClientPayload(data, repoUrl, durationMs, scanId);
             await ctx.refreshState();
+            refreshQuotaBannerAndButton(root, button, ctx);
 
             const savedReport = scanId ? await ctx.fetchScanById(scanId) : null;
             renderScanReport(result, savedReport || normalized, {
                 onAskAi: report => ctx.openAiWithScan(report.id)
             });
-            showToast("Repository scan completed and saved to history.");
+            showToast("Repository scan completed and saved to your private history.");
         } catch {
             stopStages();
             result.innerHTML = `
@@ -213,12 +312,24 @@ export function renderRepoScannerView(root, ctx) {
                 </div>
             `;
         } finally {
-            button.disabled = false;
+            refreshQuotaBannerAndButton(root, button, ctx);
         }
     });
 }
 
 export function renderDockerScannerView(root, ctx) {
+    if (!ctx.authenticated) {
+        renderScannerAuthGate(root, ctx, {
+            view: "docker-scanner",
+            badge: "Container Security",
+            title: "Docker Image Scanner",
+            desc: "Inspect container images with Trivy for OS package CVEs and language dependency vulnerabilities."
+        });
+        return;
+    }
+
+    const quotaExhausted = getQuotaInfo(ctx).remaining <= 0;
+
     root.innerHTML = `
         <div class="tool-page">
             <div class="glass-card tool-hero-card">
@@ -228,10 +339,12 @@ export function renderDockerScannerView(root, ctx) {
                     <p>Inspect container images with Trivy for OS package CVEs and language dependency vulnerabilities.</p>
                 </div>
 
+                ${buildQuotaBannerHtml(ctx)}
+
                 <form id="dockerScanForm" class="form-inline-row">
                     <input type="text" id="dockerImageInput" class="input-control"
                         placeholder="e.g., alpine:3.18, nginx:1.25-alpine, node:22-bookworm-slim">
-                    <button type="submit" id="dockerScanBtn" class="btn btn-primary">
+                    <button type="submit" id="dockerScanBtn" class="btn btn-primary" ${quotaExhausted ? "disabled" : ""}>
                         ${icon("container", "icon", 16)} Scan Image
                     </button>
                 </form>
@@ -239,7 +352,7 @@ export function renderDockerScannerView(root, ctx) {
                 <div class="capability-strip">
                     <span>${icon("checkCircle", "icon", 14)} OS &amp; Library CVEs</span>
                     <span>${icon("checkCircle", "icon", 14)} Strict Image Reference Validation</span>
-                    <span>${icon("checkCircle", "icon", 14)} Saved to Scan History</span>
+                    <span>${icon("checkCircle", "icon", 14)} Saved to Private Scan History</span>
                 </div>
             </div>
 
@@ -277,11 +390,13 @@ export function renderDockerScannerView(root, ctx) {
             stopStages();
 
             if (!res.ok) {
-                result.innerHTML = `<div class="notice-banner notice-error">${icon("alertTriangle", "icon", 18)}<span>${escapeHtml(data.error || "Docker scan failed.")}</span></div>`;
+                await handleApiFailure(res, data, result, ctx, "Docker scan failed.");
+                refreshQuotaBannerAndButton(root, btn, ctx);
                 return;
             }
 
             await ctx.refreshState();
+            refreshQuotaBannerAndButton(root, btn, ctx);
             renderScanReport(result, data.scan, {
                 onAskAi: report => ctx.openAiWithScan(report.id)
             });
@@ -290,12 +405,24 @@ export function renderDockerScannerView(root, ctx) {
             stopStages();
             result.innerHTML = `<div class="notice-banner notice-error">${icon("alertTriangle", "icon", 18)}<span>Failed to connect to Docker scan endpoint.</span></div>`;
         } finally {
-            btn.disabled = false;
+            refreshQuotaBannerAndButton(root, btn, ctx);
         }
     });
 }
 
 export function renderWebsiteSecurityView(root, ctx) {
+    if (!ctx.authenticated) {
+        renderScannerAuthGate(root, ctx, {
+            view: "website-security",
+            badge: "TLS & Headers Audit",
+            title: "Website Security Checker",
+            desc: "Analyze HTTPS enforcement, SSL/TLS certificate validity, cipher suite, and missing HTTP security headers."
+        });
+        return;
+    }
+
+    const quotaExhausted = getQuotaInfo(ctx).remaining <= 0;
+
     root.innerHTML = `
         <div class="tool-page">
             <div class="glass-card tool-hero-card">
@@ -305,9 +432,11 @@ export function renderWebsiteSecurityView(root, ctx) {
                     <p>Analyze HTTPS enforcement, SSL/TLS certificate validity, cipher suite, and missing HTTP security headers.</p>
                 </div>
 
+                ${buildQuotaBannerHtml(ctx)}
+
                 <form id="websiteForm" class="form-inline-row">
                     <input type="text" id="websiteUrlInput" class="input-control" placeholder="https://example.com">
-                    <button type="submit" id="websiteScanBtn" class="btn btn-primary">
+                    <button type="submit" id="websiteScanBtn" class="btn btn-primary" ${quotaExhausted ? "disabled" : ""}>
                         ${icon("globe", "icon", 16)} Audit Website
                     </button>
                 </form>
@@ -342,11 +471,13 @@ export function renderWebsiteSecurityView(root, ctx) {
             const data = await res.json();
 
             if (!res.ok) {
-                result.innerHTML = `<div class="notice-banner notice-error">${icon("alertTriangle", "icon", 18)}<span>${escapeHtml(data.error || "Website audit failed.")}</span></div>`;
+                await handleApiFailure(res, data, result, ctx, "Website audit failed.");
+                refreshQuotaBannerAndButton(root, btn, ctx);
                 return;
             }
 
             await ctx.refreshState();
+            refreshQuotaBannerAndButton(root, btn, ctx);
             renderScanReport(result, data.scan, {
                 onAskAi: report => ctx.openAiWithScan(report.id)
             });
@@ -356,13 +487,24 @@ export function renderWebsiteSecurityView(root, ctx) {
         } catch {
             result.innerHTML = `<div class="notice-banner notice-error">${icon("alertTriangle", "icon", 18)}<span>Network error contacting website scanner API.</span></div>`;
         } finally {
-            btn.disabled = false;
+            refreshQuotaBannerAndButton(root, btn, ctx);
         }
     });
 }
 
 export function renderDependencyAnalyzerView(root, ctx) {
+    if (!ctx.authenticated) {
+        renderScannerAuthGate(root, ctx, {
+            view: "dependency-analyzer",
+            badge: "Supply Chain Analysis",
+            title: "Dependency Analyzer",
+            desc: "Upload package.json and lockfiles to detect vulnerable packages via Trivy."
+        });
+        return;
+    }
+
     let uploadedFiles = [];
+    const quotaExhausted = getQuotaInfo(ctx).remaining <= 0;
 
     root.innerHTML = `
         <div class="tool-page">
@@ -372,6 +514,8 @@ export function renderDependencyAnalyzerView(root, ctx) {
                     <h2>Dependency Analyzer</h2>
                     <p>Upload <code class="md-inline">package.json</code> alongside lockfiles (<code class="md-inline">package-lock.json</code>, <code class="md-inline">yarn.lock</code>, <code class="md-inline">pnpm-lock.yaml</code>, <code class="md-inline">requirements.txt</code>, <code class="md-inline">go.mod</code>, <code class="md-inline">Cargo.lock</code>) to detect vulnerable packages via Trivy.</p>
                 </div>
+
+                ${buildQuotaBannerHtml(ctx)}
 
                 <label class="upload-dropzone" for="depFileInput">
                     ${icon("upload", "icon", 26)}
@@ -396,7 +540,7 @@ export function renderDependencyAnalyzerView(root, ctx) {
                 </details>
 
                 <div>
-                    <button type="button" id="depAnalyzeBtn" class="btn btn-primary">
+                    <button type="button" id="depAnalyzeBtn" class="btn btn-primary" ${quotaExhausted ? "disabled" : ""}>
                         ${icon("packages", "icon", 16)} Analyze Dependencies
                     </button>
                 </div>
@@ -466,11 +610,13 @@ export function renderDependencyAnalyzerView(root, ctx) {
             const data = await res.json();
 
             if (!res.ok) {
-                result.innerHTML = `<div class="notice-banner notice-error">${icon("alertTriangle", "icon", 18)}<span>${escapeHtml(data.error || "Dependency analysis failed.")}</span></div>`;
+                await handleApiFailure(res, data, result, ctx, "Dependency analysis failed.");
+                refreshQuotaBannerAndButton(root, analyzeBtn, ctx);
                 return;
             }
 
             await ctx.refreshState();
+            refreshQuotaBannerAndButton(root, analyzeBtn, ctx);
             renderScanReport(result, data.scan, {
                 onAskAi: report => ctx.openAiWithScan(report.id)
             });
@@ -478,13 +624,24 @@ export function renderDependencyAnalyzerView(root, ctx) {
         } catch {
             result.innerHTML = `<div class="notice-banner notice-error">${icon("alertTriangle", "icon", 18)}<span>Request failed while analyzing dependencies.</span></div>`;
         } finally {
-            analyzeBtn.disabled = false;
+            refreshQuotaBannerAndButton(root, analyzeBtn, ctx);
         }
     });
 }
 
 export function renderSecretFinderView(root, ctx) {
+    if (!ctx.authenticated) {
+        renderScannerAuthGate(root, ctx, {
+            view: "secret-finder",
+            badge: "Secret Detection • Masked Output",
+            title: "Secret Finder",
+            desc: "Detect exposed API tokens, private keys, JWTs, and cloud credentials using Trivy secret scanning."
+        });
+        return;
+    }
+
     let secretFiles = [];
+    const quotaExhausted = getQuotaInfo(ctx).remaining <= 0;
 
     root.innerHTML = `
         <div class="tool-page">
@@ -494,6 +651,8 @@ export function renderSecretFinderView(root, ctx) {
                     <h2>Secret Finder</h2>
                     <p>Detect exposed API tokens, private keys, JWTs, and cloud credentials using Trivy secret scanning. Matched values are automatically masked.</p>
                 </div>
+
+                ${buildQuotaBannerHtml(ctx)}
 
                 <div class="form-inline-row">
                     <input type="text" id="secretFilename" class="input-control" style="max-width: 260px;" value="config.env" placeholder="Filename context (e.g., .env, app.js)">
@@ -508,7 +667,7 @@ export function renderSecretFinderView(root, ctx) {
                 <textarea id="secretSnippet" class="textarea-control" placeholder="Paste configuration, Terraform, JSON, or source code to scan for leaked credentials..."></textarea>
 
                 <div>
-                    <button type="button" id="secretScanBtn" class="btn btn-primary">
+                    <button type="button" id="secretScanBtn" class="btn btn-primary" ${quotaExhausted ? "disabled" : ""}>
                         ${icon("keyRound", "icon", 16)} Scan for Secrets
                     </button>
                 </div>
@@ -559,11 +718,13 @@ export function renderSecretFinderView(root, ctx) {
             const data = await res.json();
 
             if (!res.ok) {
-                result.innerHTML = `<div class="notice-banner notice-error">${icon("alertTriangle", "icon", 18)}<span>${escapeHtml(data.error || "Secret scan failed.")}</span></div>`;
+                await handleApiFailure(res, data, result, ctx, "Secret scan failed.");
+                refreshQuotaBannerAndButton(root, scanBtn, ctx);
                 return;
             }
 
             await ctx.refreshState();
+            refreshQuotaBannerAndButton(root, scanBtn, ctx);
             renderScanReport(result, data.scan, {
                 onAskAi: report => ctx.openAiWithScan(report.id)
             });
@@ -573,7 +734,7 @@ export function renderSecretFinderView(root, ctx) {
         } catch {
             result.innerHTML = `<div class="notice-banner notice-error">${icon("alertTriangle", "icon", 18)}<span>Failed to connect to secret scanner API.</span></div>`;
         } finally {
-            scanBtn.disabled = false;
+            refreshQuotaBannerAndButton(root, scanBtn, ctx);
         }
     });
 }
@@ -853,10 +1014,15 @@ export function renderLinkCheckerView(root, ctx) {
 }
 
 export async function renderReportsView(root, ctx) {
-    const scans = ctx.scans || [];
+    const scans = ctx.authenticated ? ctx.scans || [] : [];
     let selectedReport = ctx.activeReport;
 
-    if (!selectedReport && scans.length > 0) {
+    if (!ctx.authenticated && selectedReport && !selectedReport.sampleArtifact) {
+        selectedReport = null;
+        ctx.activeReport = null;
+    }
+
+    if (!selectedReport && ctx.authenticated && scans.length > 0) {
         selectedReport = await ctx.fetchScanById(scans[0].id);
         ctx.activeReport = selectedReport;
     }
@@ -870,8 +1036,14 @@ export async function renderReportsView(root, ctx) {
                         <p>Inspect full CVE details, exposed secrets, and export JSON artifacts</p>
                     </div>
                     <div class="form-inline-row" style="align-items: center;">
-                        <select id="reportSelector" class="select-control" style="min-width: 260px;">
-                            <option value="">-- Select Saved Scan --</option>
+                        <select id="reportSelector" class="select-control" style="min-width: 260px;" ${
+                            !ctx.authenticated ? "disabled" : ""
+                        }>
+                            <option value="">${
+                                ctx.authenticated
+                                    ? "-- Select Saved Scan --"
+                                    : "-- Sign in for Personal Scans --"
+                            }</option>
                             ${scans
                                 .map(
                                     s =>
@@ -888,6 +1060,15 @@ export async function renderReportsView(root, ctx) {
                 </div>
             </div>
 
+            ${
+                !ctx.authenticated && !selectedReport
+                    ? `<div class="notice-banner notice-info">
+                        ${icon("lock", "icon", 18)}
+                        <span>Sign in with Google to view your private saved reports, or click <strong>View Bundled Sample</strong> above to inspect an example Trivy report.</span>
+                       </div>`
+                    : ""
+            }
+
             <div id="reportDisplayArea"></div>
         </div>
     `;
@@ -899,7 +1080,17 @@ export async function renderReportsView(root, ctx) {
     const showReport = report => {
         ctx.activeReport = report;
         renderScanReport(displayArea, report, {
-            onAskAi: r => ctx.openAiWithScan(r.sampleArtifact ? "" : r.id)
+            onAskAi: r => {
+                if (!ctx.authenticated) {
+                    ctx.openAuthModal({
+                        title: "Sign in with Google to Use AI Assistant",
+                        message: "Sign in with Google to ask BugShield AI about scan findings.",
+                        returnTo: "reports"
+                    });
+                    return;
+                }
+                ctx.openAiWithScan(r.sampleArtifact ? "" : r.id);
+            }
         });
     };
 
@@ -932,6 +1123,16 @@ export async function renderReportsView(root, ctx) {
 }
 
 export function renderHistoryView(root, ctx) {
+    if (!ctx.authenticated) {
+        renderScannerAuthGate(root, ctx, {
+            view: "history",
+            badge: "Private Scan History",
+            title: "Your Private Scan History",
+            desc: "Scan history is stored privately per Google account in MongoDB. Sign in to view, inspect, or delete your scans."
+        });
+        return;
+    }
+
     const scans = ctx.scans || [];
 
     root.innerHTML = `
@@ -940,7 +1141,7 @@ export function renderHistoryView(root, ctx) {
                 <div class="section-header">
                     <div class="section-title-group">
                         <h2>Scan History</h2>
-                        <p>Persistent security audit records stored on the server (${scans.length} saved)</p>
+                        <p>Private security audit records stored for your Google account (${scans.length} saved)</p>
                     </div>
                     <div class="form-inline-row" style="align-items: center;">
                         <input type="text" id="historySearch" class="input-control input-sm" style="width: 240px;" placeholder="Filter target or type...">
@@ -984,7 +1185,7 @@ export function renderHistoryView(root, ctx) {
             : scans;
 
         if (list.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="8" class="empty-table">No scans recorded yet. Run a scan from any tool to populate persistent history.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8" class="empty-table">No scans recorded yet. Run a scan from any tool to populate your private history.</td></tr>`;
             return;
         }
 
@@ -1036,7 +1237,7 @@ export function renderHistoryView(root, ctx) {
                 ctx.activeReport = null;
                 await ctx.refreshState();
                 renderHistoryView(root, ctx);
-                showToast("All scan history cleared.");
+                showToast("All private scan history cleared.");
             }
         });
     }
@@ -1048,8 +1249,10 @@ export function renderSettingsView(root, ctx) {
     const status = ctx.status || {};
     const trivy = status.trivy || {};
     const integrations = status.integrations || {};
+    const database = status.database || {};
     const limits = status.limits || {};
     const conc = status.concurrency || {};
+    const quota = ctx.authenticated ? getQuotaInfo(ctx) : null;
 
     root.innerHTML = `
         <div class="tool-page">
@@ -1057,7 +1260,7 @@ export function renderSettingsView(root, ctx) {
                 <div class="section-header">
                     <div class="section-title-group">
                         <h2>Platform Settings &amp; Integration Status</h2>
-                        <p>Live server capabilities and environment configuration diagnostics (API keys are never exposed to the browser)</p>
+                        <p>Live server capabilities and environment configuration diagnostics (secrets are never exposed to the browser)</p>
                     </div>
                     <button type="button" id="refreshStatusBtn" class="btn btn-secondary btn-sm">
                         ${icon("refresh", "icon", 15)} Refresh Status
@@ -1066,12 +1269,30 @@ export function renderSettingsView(root, ctx) {
 
                 <div class="settings-grid">
                     <div class="sub-panel">
-                        <h4>Security Engines &amp; APIs</h4>
+                        <h4>Security Engines, Auth &amp; APIs</h4>
                         <dl class="kv-list">
                             <div>
                                 <dt>Trivy Scanner Binary</dt>
                                 <dd><span class="badge-pill ${trivy.available ? "badge-emerald" : "badge-warn"}">${
                                     trivy.available ? `Available (${escapeHtml(trivy.version)})` : "Not Installed on Host"
+                                }</span></dd>
+                            </div>
+                            <div>
+                                <dt>Google OAuth 2.0</dt>
+                                <dd><span class="badge-pill ${integrations.googleOAuthConfigured ? "badge-emerald" : "badge-warn"}">${
+                                    integrations.googleOAuthConfigured ? "Configured" : "Not Configured"
+                                }</span></dd>
+                            </div>
+                            <div>
+                                <dt>MongoDB Storage</dt>
+                                <dd><span class="badge-pill ${database.connected ? "badge-emerald" : database.configured ? "badge-warn" : "badge-muted"}">${
+                                    database.connected ? "Connected" : database.configured ? "Configured (Disconnected)" : "Not Configured"
+                                }</span></dd>
+                            </div>
+                            <div>
+                                <dt>SESSION_SECRET</dt>
+                                <dd><span class="badge-pill ${integrations.sessionSecretConfigured ? "badge-emerald" : "badge-warn"}">${
+                                    integrations.sessionSecretConfigured ? "Configured" : "Not Configured"
                                 }</span></dd>
                             </div>
                             <div>
@@ -1092,13 +1313,18 @@ export function renderSettingsView(root, ctx) {
                     </div>
 
                     <div class="sub-panel">
-                        <h4>Runtime Protection &amp; Storage</h4>
+                        <h4>Runtime Protection &amp; Quota</h4>
                         <dl class="kv-list">
+                            <div><dt>Free Account Scan Limit</dt><dd class="mono-text">${
+                                quota
+                                    ? `${quota.remaining} remaining (${quota.used} / ${quota.limit} used)`
+                                    : `${limits.freeScanLimit ?? 15} scans per Google account`
+                            }</dd></div>
                             <div><dt>Active Concurrent Scans</dt><dd class="mono-text">${conc.activeScans ?? 0} / ${conc.maxConcurrentScans ?? 2}</dd></div>
                             <div><dt>Scan Timeout</dt><dd class="mono-text">${Math.round((limits.scanTimeoutMs || 180000) / 1000)}s</dd></div>
                             <div><dt>JSON Body Limit</dt><dd class="mono-text">${Math.round((limits.maxJsonBodyBytes || 65536) / 1024)} KB</dd></div>
                             <div><dt>Upload Body Limit</dt><dd class="mono-text">${Math.round((limits.maxUploadBodyBytes || 2097152) / (1024 * 1024))} MB</dd></div>
-                            <div><dt>Saved History Entries</dt><dd class="mono-text">${status.historyCount ?? 0}</dd></div>
+                            <div><dt>Your Saved History</dt><dd class="mono-text">${ctx.authenticated ? status.historyCount ?? 0 : "Sign in to view"}</dd></div>
                         </dl>
                     </div>
                 </div>
@@ -1107,9 +1333,14 @@ export function renderSettingsView(root, ctx) {
             <div class="glass-card panel-card">
                 <h3 style="margin-bottom: 8px;">Environment Variable Configuration</h3>
                 <p class="muted-subtext" style="margin-bottom: 12px;">
-                    Configure optional integrations safely using environment variables in Docker (<code class="md-inline">-e</code>) or your Render dashboard. Never commit keys to GitHub.
+                    Configure authentication, MongoDB, and optional integrations safely using environment variables in Docker (<code class="md-inline">-e</code>) or your Render dashboard. Never commit keys to GitHub.
                 </p>
                 <pre class="md-code"><code>PORT=3000
+GOOGLE_CLIENT_ID=your_google_oauth_client_id
+GOOGLE_CLIENT_SECRET=your_google_oauth_client_secret
+GOOGLE_CALLBACK_URL=https://your-service.onrender.com/auth/google/callback
+SESSION_SECRET=replace_with_a_long_random_secret_at_least_32_chars
+MONGODB_URI=mongodb+srv://user:password@cluster.mongodb.net/bugshield_ai
 GEMINI_API_KEY=your_google_gemini_api_key
 VIRUSTOTAL_API_KEY=your_virustotal_api_key</code></pre>
             </div>

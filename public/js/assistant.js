@@ -8,11 +8,16 @@ const EXAMPLE_QUESTIONS = [
     "How can I improve my security score?"
 ];
 
-export function renderAiAssistantPanel(container, state, { onScanContextChange, showHeader = true } = {}) {
+export function renderAiAssistantPanel(
+    container,
+    state,
+    { onScanContextChange, onRequireAuth, showHeader = true } = {}
+) {
     if (!container) return;
 
     const configured = Boolean(state.status?.integrations?.geminiConfigured);
-    const scans = state.scans || [];
+    const authenticated = Boolean(state.authenticated);
+    const scans = authenticated ? state.scans || [] : [];
     const selectedScanId = state.aiSelectedScanId ?? (scans[0]?.id || "");
 
     container.innerHTML = `
@@ -34,8 +39,20 @@ export function renderAiAssistantPanel(container, state, { onScanContextChange, 
             }
 
             ${
-                !configured
+                !authenticated
                     ? `
+                <div class="notice-banner notice-info">
+                    ${icon("lock", "icon", 17)}
+                    <div style="display: flex; flex-direction: column; gap: 8px;">
+                        <span><strong>Sign in Required:</strong> Sign in with Google to chat with BugShield AI using your private scan history.</span>
+                        <div>
+                            <a href="/auth/google?returnTo=${encodeURIComponent(state.currentView || "dashboard")}" class="btn btn-primary btn-sm">Sign in with Google</a>
+                        </div>
+                    </div>
+                </div>
+            `
+                    : !configured
+                      ? `
                 <div class="notice-banner notice-warning">
                     ${icon("alertTriangle", "icon", 17)}
                     <div>
@@ -44,11 +61,13 @@ export function renderAiAssistantPanel(container, state, { onScanContextChange, 
                     </div>
                 </div>
             `
-                    : ""
+                      : ""
             }
 
             <div class="form-inline-row" style="align-items: center;">
-                <select class="select-control" data-role="aiScanSelect" style="width: 100%;" aria-label="Scan context for AI Assistant">
+                <select class="select-control" data-role="aiScanSelect" style="width: 100%;" aria-label="Scan context for AI Assistant" ${
+                    !authenticated ? "disabled" : ""
+                }>
                     <option value="">General DevSecOps Mode (No Scan Attached)</option>
                     ${scans
                         .map(
@@ -75,9 +94,11 @@ export function renderAiAssistantPanel(container, state, { onScanContextChange, 
             <form class="ai-input-form" data-role="aiForm">
                 <input type="text" class="input-control input-sm" data-role="aiInput"
                     placeholder="${
-                        configured
-                            ? "Ask about CVEs, upgrades, secrets, or fixes..."
-                            : "Configure GEMINI_API_KEY to ask BugShield AI..."
+                        !authenticated
+                            ? "Sign in with Google to ask BugShield AI..."
+                            : configured
+                              ? "Ask about CVEs, upgrades, secrets, or fixes..."
+                              : "Configure GEMINI_API_KEY to ask BugShield AI..."
                     }">
                 <button type="submit" class="btn btn-primary btn-sm" data-role="aiSendBtn">
                     ${icon("send", "icon", 15)} Send
@@ -98,9 +119,11 @@ export function renderAiAssistantPanel(container, state, { onScanContextChange, 
             messagesEl.innerHTML = `
                 <div class="ai-msg ai-msg-system">
                     ${
-                        configured
-                            ? "Select a scan context above or click one of the example questions to analyze your findings."
-                            : "AI responses are disabled until GEMINI_API_KEY is configured on the server."
+                        !authenticated
+                            ? "Sign in with Google to analyze your private scan findings with BugShield AI."
+                            : configured
+                              ? "Select a scan context above or click one of the example questions to analyze your findings."
+                              : "AI responses are disabled until GEMINI_API_KEY is configured on the server."
                     }
                 </div>
             `;
@@ -122,6 +145,13 @@ export function renderAiAssistantPanel(container, state, { onScanContextChange, 
     };
 
     const submitQuestion = async questionText => {
+        if (!state.authenticated) {
+            if (typeof onRequireAuth === "function") {
+                onRequireAuth(state.currentView || "dashboard");
+            }
+            return;
+        }
+
         const text = String(questionText || "").trim();
         if (!text) return;
 
@@ -153,6 +183,13 @@ export function renderAiAssistantPanel(container, state, { onScanContextChange, 
             });
 
             const data = await res.json();
+            if (res.status === 401) {
+                state.aiMessages.pop();
+                if (typeof onRequireAuth === "function") {
+                    onRequireAuth(state.currentView || "dashboard");
+                }
+                return;
+            }
             if (!res.ok) {
                 state.aiMessages.push({
                     role: "error",

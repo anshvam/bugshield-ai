@@ -6,6 +6,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certifi
 
 RUN wget -qO- https://github.com/aquasecurity/trivy/releases/download/v0.74.0/trivy_0.74.0_Linux-64bit.tar.gz | tar -xz -C /usr/local/bin trivy
 
+COPY package*.json ./
+RUN npm ci --omit=dev
+
 COPY . .
 
 ENV NODE_ENV=production
