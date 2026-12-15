@@ -3,101 +3,226 @@
 
 <head>
     <meta charset="UTF-8">
-
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>GitHub Security Scanner</title>
-
+    <title>BugShield AI — DevSecOps Security Platform</title>
     <link rel="stylesheet" href="style.css">
 </head>
 
-
 <body>
+    <div class="cyber-bg" aria-hidden="true">
+        <div class="cyber-grid"></div>
+        <div class="cyber-glow cyber-glow-1"></div>
+        <div class="cyber-glow cyber-glow-2"></div>
+    </div>
 
-    <div class="background"></div>
+    <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
 
-
-    <main class="container">
-
-
-        <!-- Header -->
-
-        <section class="hero">
-
-            <div class="logo">
-                🛡️
-            </div>
-
-            <h1>
-                GitHub Security Scanner
-            </h1>
-
-            <p>
-                Scan public GitHub repositories for
-                vulnerabilities and exposed secrets.
-            </p>
-
-        </section>
-
-
-
-        <!-- Scanner -->
-
-        <section class="scanner-card">
-
-            <div class="input-group">
-
-                <input
-                    type="text"
-                    id="repoUrl"
-                    placeholder="https://github.com/username/repository"
-                >
-
-                <button id="scanButton">
-                    🔍 Scan Repository
+    <div class="app-shell">
+        <!-- Fixed Left Sidebar -->
+        <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
+            <div class="sidebar-brand">
+                <a href="#dashboard" class="brand-link" data-nav="dashboard">
+                    <div class="brand-emblem">
+                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                            <path d="m9 12 2 2 4-4"/>
+                        </svg>
+                    </div>
+                    <div class="brand-text">
+                        <strong>BugShield AI</strong>
+                        <span>DevSecOps Platform</span>
+                    </div>
+                </a>
+                <button type="button" id="sidebarCloseBtn" class="icon-btn mobile-only" aria-label="Close navigation menu">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                 </button>
-
             </div>
 
+            <nav class="sidebar-nav" id="sidebarNav">
+                <div class="nav-group">
+                    <span class="nav-group-label">Overview</span>
+                    <button type="button" class="nav-item active" data-view="dashboard">
+                        <span class="nav-icon" data-icon="layoutDashboard"></span>
+                        <span>Dashboard</span>
+                    </button>
+                </div>
 
-            <div class="supported">
+                <div class="nav-group">
+                    <span class="nav-group-label">Security Scanners</span>
+                    <button type="button" class="nav-item" data-view="repo-scanner">
+                        <span class="nav-icon" data-icon="gitBranch"></span>
+                        <span>Repository Scanner</span>
+                    </button>
+                    <button type="button" class="nav-item" data-view="docker-scanner">
+                        <span class="nav-icon" data-icon="container"></span>
+                        <span>Docker Scanner</span>
+                    </button>
+                    <button type="button" class="nav-item" data-view="website-security">
+                        <span class="nav-icon" data-icon="globe"></span>
+                        <span>Website Security</span>
+                    </button>
+                    <button type="button" class="nav-item" data-view="dependency-analyzer">
+                        <span class="nav-icon" data-icon="packages"></span>
+                        <span>Dependency Analyzer</span>
+                    </button>
+                    <button type="button" class="nav-item" data-view="secret-finder">
+                        <span class="nav-icon" data-icon="keyRound"></span>
+                        <span>Secret Finder</span>
+                    </button>
+                </div>
 
-                <span>✓ Trivy</span>
-                <span>✓ Vulnerability Scan</span>
-                <span>✓ Secret Detection</span>
+                <div class="nav-group">
+                    <span class="nav-group-label">Utilities &amp; AI</span>
+                    <button type="button" class="nav-item" data-view="password-strength">
+                        <span class="nav-icon" data-icon="lock"></span>
+                        <span>Password Strength</span>
+                    </button>
+                    <button type="button" class="nav-item" data-view="ai-code-reviewer">
+                        <span class="nav-icon" data-icon="code"></span>
+                        <span>AI Code Reviewer</span>
+                    </button>
+                    <button type="button" class="nav-item" data-view="link-checker">
+                        <span class="nav-icon" data-icon="link"></span>
+                        <span>Link Checker</span>
+                    </button>
+                </div>
 
+                <div class="nav-group">
+                    <span class="nav-group-label">Operations</span>
+                    <button type="button" class="nav-item" data-view="reports">
+                        <span class="nav-icon" data-icon="fileText"></span>
+                        <span>Security Reports</span>
+                    </button>
+                    <button type="button" class="nav-item" data-view="history">
+                        <span class="nav-icon" data-icon="history"></span>
+                        <span>Scan History</span>
+                    </button>
+                    <button type="button" class="nav-item" data-view="settings">
+                        <span class="nav-icon" data-icon="settings"></span>
+                        <span>Settings</span>
+                    </button>
+                </div>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="engine-status-card" id="sidebarEngineCard">
+                    <div class="engine-row">
+                        <span class="status-dot dot-muted" id="sidebarTrivyDot"></span>
+                        <span class="engine-name">Trivy Engine</span>
+                        <span class="engine-state" id="sidebarTrivyText">Checking...</span>
+                    </div>
+                    <div class="engine-row">
+                        <span class="status-dot dot-muted" id="sidebarAiDot"></span>
+                        <span class="engine-name">Gemini AI</span>
+                        <span class="engine-state" id="sidebarAiText">Checking...</span>
+                    </div>
+                </div>
             </div>
+        </aside>
 
-        </section>
+        <!-- Main Workspace -->
+        <div class="main-column">
+            <!-- Top Navigation Bar -->
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button type="button" id="sidebarToggleBtn" class="icon-btn mobile-only" aria-label="Open navigation menu">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+                    </button>
+                    <div class="topbar-breadcrumb">
+                        <span class="crumb-root">BugShield AI</span>
+                        <span class="crumb-sep">/</span>
+                        <strong id="topbarPageTitle">Dashboard</strong>
+                    </div>
+                </div>
 
+                <div class="topbar-search-wrap">
+                    <div class="topbar-search">
+                        <span class="search-icon" data-icon="search"></span>
+                        <input type="search" id="globalSearchInput" placeholder="Search scans, CVEs, or security tools..." autocomplete="off">
+                    </div>
+                    <div id="globalSearchResults" class="popover-panel search-popover" hidden></div>
+                </div>
 
+                <div class="topbar-actions">
+                    <button type="button" id="aiDrawerToggleBtn" class="btn btn-ai-pill">
+                        <span class="btn-icon" data-icon="sparkles"></span>
+                        <span class="hide-sm">AI Assistant</span>
+                        <span class="status-dot dot-muted" id="topbarAiDot"></span>
+                    </button>
 
-        <!-- Results -->
+                    <div class="popover-anchor">
+                        <button type="button" id="notifBellBtn" class="icon-btn" aria-label="Notifications" aria-expanded="false">
+                            <span data-icon="bell"></span>
+                            <span id="notifBadge" class="notif-badge" hidden>0</span>
+                        </button>
+                        <div id="notifDropdown" class="popover-panel notif-popover" hidden>
+                            <div class="popover-header">
+                                <strong>Security Notifications</strong>
+                                <span id="notifCountText" class="muted-subtext">0 items</span>
+                            </div>
+                            <div id="notifList" class="notif-list"></div>
+                        </div>
+                    </div>
 
-        <section id="result">
+                    <div class="popover-anchor">
+                        <button type="button" id="profileMenuBtn" class="profile-trigger" aria-expanded="false">
+                            <span class="avatar-circle">S</span>
+                            <span class="profile-meta hide-sm">
+                                <strong>Shivam</strong>
+                                <small>Security Lead</small>
+                            </span>
+                            <span class="hide-sm" data-icon="chevronDown"></span>
+                        </button>
+                        <div id="profileDropdown" class="popover-panel profile-popover" hidden>
+                            <div class="profile-popover-head">
+                                <strong>Shivam</strong>
+                                <span class="muted-subtext">DevSecOps Workspace</span>
+                            </div>
+                            <button type="button" class="dropdown-item" data-jump="settings">
+                                <span data-icon="settings"></span> Integrations &amp; Settings
+                            </button>
+                            <button type="button" class="dropdown-item" data-jump="history">
+                                <span data-icon="history"></span> Scan History
+                            </button>
+                            <button type="button" class="dropdown-item" data-jump="reports">
+                                <span data-icon="fileText"></span> Security Reports
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </header>
 
-        </section>
+            <!-- Active View Outlet -->
+            <main id="appMain" class="app-main"></main>
 
+            <footer class="app-footer">
+                <span>BugShield AI • DevSecOps Security Platform</span>
+                <span>Powered by Trivy • Built for Render &amp; Docker</span>
+            </footer>
+        </div>
+    </div>
 
+    <!-- Slide-Over AI Security Assistant Drawer -->
+    <div id="aiDrawerBackdrop" class="drawer-backdrop" hidden></div>
+    <aside id="aiDrawer" class="ai-drawer" aria-label="BugShield AI Assistant" hidden>
+        <div class="ai-drawer-head">
+            <div class="ai-title-wrap">
+                <div class="ai-avatar" data-icon="sparkles"></div>
+                <div>
+                    <strong>BugShield AI Assistant</strong>
+                    <span id="aiDrawerStatusBadge" class="badge-pill badge-muted">Checking...</span>
+                </div>
+            </div>
+            <button type="button" id="aiDrawerCloseBtn" class="icon-btn" aria-label="Close AI Assistant">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+        </div>
+        <div id="aiDrawerBody" class="ai-drawer-body"></div>
+    </aside>
 
-        <!-- Footer -->
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-        <footer>
-
-            <p>
-                Powered by
-                <strong>Trivy</strong>
-                • GitHub Security Scanner
-            </p>
-
-        </footer>
-
-
-    </main>
-
-
-    <script src="script.js"></script>
-
+    <script type="module" src="script.js"></script>
 </body>
 
 </html>

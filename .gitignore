@@ -1,0 +1,15 @@
+# Environment and secret files
+.env
+.env.*
+!.env.example
+
+# Persistent runtime scan history
+data/
+
+# Dependencies & logs
+node_modules/
+*.log
+
+# OS & editor files
+.DS_Store
+Thumbs.db
